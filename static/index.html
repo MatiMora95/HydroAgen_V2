@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>HydroAgent — Hydrologic Modeling Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+<style>
+:root{
+  --bg:#0f1117; --surface:#1a1d27; --surface2:#222536; --surface3:#2a2d3e;
+  --border:#2e3148; --border2:#3d4166;
+  --text:#e8eaf0; --text2:#9ba3bc; --text3:#5a6080;
+  --green:#00d084; --green-d:#00a065; --green-bg:rgba(0,208,132,.1);
+  --blue:#4b8ef5; --blue-bg:rgba(75,142,245,.1);
+  --amber:#f5a623; --amber-bg:rgba(245,166,35,.1);
+  --red:#f56060; --red-bg:rgba(245,96,96,.1);
+  --purple:#a78bfa; --purple-bg:rgba(167,139,250,.1);
+  --mono:'JetBrains Mono',monospace; --sans:'Inter',sans-serif;
+  --r:8px; --r-sm:5px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column}
+
+/* ── TOPBAR ─────────────────────── */
+.topbar{height:52px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0;z-index:100}
+.logo{display:flex;align-items:center;gap:9px}
+.logo-mark{width:30px;height:30px;background:var(--green);border-radius:7px;display:grid;place-items:center}
+.logo-mark svg{width:16px;height:16px}
+.logo-name{font-size:15px;font-weight:700;letter-spacing:-.3px}
+.logo-ver{font-size:10px;font-family:var(--mono);color:var(--text3);background:var(--surface3);padding:2px 7px;border-radius:20px}
+.topbar-pills{display:flex;gap:6px;margin-left:auto}
+.tp{font-family:var(--mono);font-size:9px;letter-spacing:1px;padding:3px 9px;border-radius:20px;border:1px solid}
+.tp-g{border-color:var(--green);color:var(--green)}
+.tp-b{border-color:var(--blue);color:var(--blue)}
+.tp-a{border-color:var(--amber);color:var(--amber)}
+.topbar-actions{display:flex;gap:6px;margin-left:12px}
+.icon-btn{width:32px;height:32px;background:var(--surface3);border:1px solid var(--border);border-radius:var(--r-sm);display:grid;place-items:center;cursor:pointer;transition:all .15s;color:var(--text2);font-size:14px}
+.icon-btn:hover{background:var(--surface2);border-color:var(--border2);color:var(--text)}
+
+/* ── LAYOUT ─────────────────────── */
+.app{display:grid;grid-template-columns:300px 1fr;flex:1;overflow:hidden}
+
+/* ── SIDEBAR ─────────────────────── */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sidebar-scroll{flex:1;overflow-y:auto;padding:14px}
+.sidebar-scroll::-webkit-scrollbar{width:4px}
+.sidebar-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.sec{margin-bottom:18px}
+.sec-title{font-size:10px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);margin-bottom:9px;display:flex;align-items:center;gap:7px}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--border)}
+.sec-num{width:18px;height:18px;background:var(--surface3);border:1px solid var(--border2);border-radius:50%;display:grid;place-items:center;font-size:9px;font-weight:700;color:var(--text2);flex-shrink:0}
+
+/* Drop zone */
+.drop{border:1.5px dashed var(--border2);border-radius:var(--r);padding:18px 12px;text-align:center;cursor:pointer;transition:all .2s;position:relative;background:var(--surface2)}
+.drop:hover,.drop.over{border-color:var(--green);background:var(--green-bg)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop-icon{font-size:22px;margin-bottom:5px}
+.drop-title{font-size:13px;font-weight:600;color:var(--text)}
+.drop-sub{font-size:11px;color:var(--text3);margin-top:2px}
+.drop-tags{display:flex;gap:4px;justify-content:center;margin-top:8px;flex-wrap:wrap}
+.dtag{font-family:var(--mono);font-size:9px;padding:2px 7px;border:1px solid var(--border2);border-radius:3px;color:var(--text2)}
+
+/* Draw button */
+.draw-btn{width:100%;margin-top:7px;padding:8px;background:transparent;border:1px solid var(--border2);border-radius:var(--r-sm);color:var(--text2);font-family:var(--sans);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:7px}
+.draw-btn:hover{border-color:var(--purple);color:var(--purple);background:var(--purple-bg)}
+.draw-btn.active{border-color:var(--purple);color:var(--purple);background:var(--purple-bg)}
+
+/* Terminal / coords display */
+.terminal{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 11px;font-family:var(--mono);font-size:11px;line-height:1.9;display:none;margin-top:7px}
+.terminal.show{display:block}
+.t-row{display:flex;justify-content:space-between}
+.t-k{color:var(--text3)}.t-v{color:var(--green)}
+.t-ok{display:inline-block;margin-top:4px;font-size:9px;background:var(--green-bg);color:var(--green);padding:2px 8px;border-radius:20px;border:1px solid var(--green)}
+
+/* Manual coords */
+.twin{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.field label{font-size:10px;font-family:var(--mono);color:var(--text3);display:block;margin-bottom:3px;letter-spacing:.5px}
+.field input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:7px 9px;font-family:var(--mono);font-size:11px;color:var(--text);transition:border-color .15s}
+.field input:focus{outline:none;border-color:var(--green)}
+
+/* Toggles */
+.tog{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;transition:all .15s;background:var(--surface2);margin-bottom:5px}
+.tog:hover{border-color:var(--border2)}.tog.on{border-color:var(--green);background:var(--green-bg)}
+.tog-dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--border2);flex-shrink:0;transition:all .15s}
+.tog.on .tog-dot{background:var(--green);border-color:var(--green)}
+.tog-lbl{font-size:12px;font-weight:500}.tog-sub{font-size:10px;color:var(--text3);font-family:var(--mono)}
+
+/* Units */
+.unit-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ubt{padding:8px;text-align:center;border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-size:12px;font-weight:500;background:var(--surface2);color:var(--text2);transition:all .15s}
+.ubt:hover{border-color:var(--border2)}.ubt.sel{border-color:var(--green);background:var(--green-bg);color:var(--green)}
+
+/* Return period selector */
+.rp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.rp-btn{padding:5px 0;text-align:center;border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-family:var(--mono);font-size:10px;background:var(--surface2);color:var(--text2);transition:all .15s}
+.rp-btn:hover{border-color:var(--border2)}.rp-btn.sel{border-color:var(--blue);background:var(--blue-bg);color:var(--blue)}
+
+/* Run button */
+.run-btn{width:100%;padding:12px;background:var(--green);color:#000;border:none;border-radius:var(--r-sm);font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:9px;letter-spacing:.2px}
+.run-btn:hover{background:var(--green-d);transform:translateY(-1px)}
+.run-btn:disabled{background:var(--surface3);color:var(--text3);cursor:not-allowed;transform:none}
+.run-btn.going{background:var(--surface3);color:var(--text2)}
+.spin{width:14px;height:14px;border:2px solid rgba(0,0,0,.2);border-top-color:#000;border-radius:50%;animation:sp .7s linear infinite;display:none;flex-shrink:0}
+.run-btn.going .spin{display:block;border-color:rgba(255,255,255,.2);border-top-color:var(--text)}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* Sidebar footer */
+.sidebar-footer{padding:10px 14px;border-top:1px solid var(--border);display:flex;gap:6px}
+.sf-btn{flex:1;padding:7px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);font-size:11px;font-weight:500;cursor:pointer;color:var(--text2);transition:all .15s;display:flex;align-items:center;justify-content:center;gap:5px}
+.sf-btn:hover{border-color:var(--border2);color:var(--text)}
+
+/* ── MAIN ────────────────────────── */
+.main{display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* Tab bar */
+.tabbar{height:42px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:2px;flex-shrink:0}
+.tab{padding:6px 14px;border-radius:var(--r-sm);font-size:12px;font-weight:500;cursor:pointer;color:var(--text2);transition:all .15s;display:flex;align-items:center;gap:6px}
+.tab:hover{color:var(--text);background:var(--surface2)}
+.tab.active{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.tab-badge{font-size:9px;font-family:var(--mono);padding:1px 6px;border-radius:20px;background:var(--surface3);color:var(--text3)}
+.tab.active .tab-badge{background:var(--green-bg);color:var(--green)}
+
+/* Content panes */
+.pane{flex:1;overflow:hidden;display:none}
+.pane.active{display:flex;flex-direction:column}
+
+/* Map pane */
+#mapContainer{flex:1;position:relative}
+#map{width:100%;height:100%}
+.map-overlay{position:absolute;bottom:12px;left:12px;z-index:999;display:flex;flex-direction:column;gap:6px}
+.map-chip{background:rgba(15,17,23,.85);border:1px solid var(--border2);border-radius:var(--r-sm);padding:5px 10px;font-family:var(--mono);font-size:10px;color:var(--green);backdrop-filter:blur(8px)}
+.map-chip.warn{color:var(--amber)}
+.map-toolbar{position:absolute;top:12px;right:12px;z-index:999;display:flex;flex-direction:column;gap:6px}
+.map-tool-btn{background:rgba(15,17,23,.9);border:1px solid var(--border2);border-radius:var(--r-sm);padding:7px 10px;font-size:11px;font-weight:500;cursor:pointer;color:var(--text);backdrop-filter:blur(8px);transition:all .15s;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.map-tool-btn:hover{border-color:var(--green);color:var(--green)}
+.map-tool-btn.active{border-color:var(--purple);color:var(--purple);background:rgba(167,139,250,.15)}
+
+/* Results pane */
+.results-scroll{flex:1;overflow-y:auto;padding:16px}
+.results-scroll::-webkit-scrollbar{width:4px}
+.results-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+/* Status bar */
+.statusbar{padding:8px 16px;font-family:var(--mono);font-size:11px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.sb-dot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0}
+.sb-dot.loading{background:var(--blue);animation:pulse 1s ease-in-out infinite}
+.sb-dot.ok{background:var(--green)}
+.sb-dot.err{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.sb-text{color:var(--text2)}.sb-src{margin-left:auto;color:var(--text3);font-size:10px}
+
+/* Result cards */
+.r-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.r-full{grid-column:1/-1}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;transition:transform .2s,border-color .2s}
+.card:hover{border-color:var(--border2)}
+.card-head{padding:11px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.card-ico{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;font-size:14px;flex-shrink:0}
+.card-title{font-size:13px;font-weight:600}
+.card-src{font-size:10px;color:var(--text3);font-family:var(--mono)}
+.badge{font-size:10px;font-family:var(--mono);padding:2px 8px;border-radius:20px;margin-left:auto;white-space:nowrap}
+.bk-g{background:var(--green-bg);color:var(--green);border:1px solid var(--green)}
+.bk-a{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber)}
+.bk-w{background:var(--surface2);color:var(--text3);border:1px solid var(--border)}
+.card-body{padding:13px 14px}
+.card-empty{padding:24px;text-align:center;color:var(--text3);font-family:var(--mono);font-size:11px}
+
+/* IDF table */
+.idf-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.idf-toggle{display:flex;border:1px solid var(--border);border-radius:var(--r-sm);overflow:hidden}
+.idf-tb{padding:4px 11px;font-family:var(--mono);font-size:10px;border:none;cursor:pointer;background:var(--surface2);color:var(--text2);transition:all .15s}
+.idf-tb.active{background:var(--blue);color:#fff}
+.idf-label{font-family:var(--mono);font-size:10px;color:var(--blue);font-weight:600;margin-left:4px}
+.tbl-wrap{overflow-x:auto}
+.idf{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10px;table-layout:fixed}
+.idf th{background:var(--surface3);color:var(--text2);padding:5px 6px;text-align:center;border-bottom:1px solid var(--border);font-size:10px;white-space:nowrap}
+.idf th.dur{text-align:left;width:62px;color:var(--text)}
+.idf th.hi{color:var(--amber)}
+.idf td{padding:4px 6px;text-align:center;border-bottom:1px solid var(--border);font-size:10px;color:var(--text2)}
+.idf td.dur{text-align:left;font-weight:600;color:var(--blue)}
+.idf td.hi{background:rgba(245,166,35,.08);color:var(--amber)}
+.idf tr:hover td{background:var(--surface3)}
+.idf tr:hover td.hi{background:rgba(245,166,35,.15)}
+.noaa-note{font-size:10px;font-family:var(--mono);color:var(--text3);margin-top:8px;padding:5px 9px;background:var(--surface2);border-radius:var(--r-sm)}
+.noaa-link{display:inline-flex;align-items:center;gap:5px;margin-top:7px;font-family:var(--mono);font-size:10px;color:var(--blue);border:1px solid var(--blue);padding:3px 10px;border-radius:var(--r-sm);text-decoration:none;transition:all .15s}
+.noaa-link:hover{background:var(--blue-bg)}
+
+/* HSG */
+.hsg-wrap{display:flex;flex-direction:column;gap:9px}
+.hsg-header{display:flex;align-items:center;gap:14px}
+.hsg-ring{width:60px;height:60px;border-radius:50%;border:2.5px solid var(--border2);display:grid;place-items:center;font-size:26px;font-weight:700;flex-shrink:0;font-family:var(--sans)}
+.hA{background:rgba(212,237,218,.15);color:#4ade80;border-color:#4ade80}
+.hB{background:rgba(204,229,255,.15);color:#60a5fa;border-color:#60a5fa}
+.hC{background:rgba(255,243,205,.15);color:var(--amber);border-color:var(--amber)}
+.hD{background:rgba(248,215,218,.15);color:#f87171;border-color:#f87171}
+.hBD{background:rgba(167,139,250,.1);color:var(--purple);border-color:var(--purple)}
+.hsg-info{flex:1}
+.hsg-name{font-size:13px;font-weight:600;margin-bottom:3px}
+.hsg-desc{font-size:11px;color:var(--text2);line-height:1.5}
+.hsg-cn{font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:4px}
+.hsg-details{margin-top:10px}
+.prop-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)}
+.prop-row:last-child{border-bottom:none}
+.pl{font-size:11px;color:var(--text3)}.pv{font-size:11px;font-weight:500}
+.comps-tbl{width:100%;border-collapse:collapse;font-size:10px;font-family:var(--mono);margin-top:8px}
+.comps-tbl th{background:var(--surface3);color:var(--text2);padding:4px 7px;text-align:left;font-size:9px;border-bottom:1px solid var(--border)}
+.comps-tbl td{padding:4px 7px;border-bottom:1px solid var(--border);color:var(--text2)}
+.hsg-actions{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
+.hsg-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:var(--r-sm);font-size:11px;font-weight:600;cursor:pointer;text-decoration:none;transition:all .15s;border:1px solid}
+.hsg-btn-primary{background:var(--green);color:#000;border-color:var(--green)}
+.hsg-btn-primary:hover{background:var(--green-d)}
+.hsg-btn-sec{background:transparent;color:var(--blue);border-color:var(--blue)}
+.hsg-btn-sec:hover{background:var(--blue-bg)}
+
+/* TR-55 */
+.tr55-wrap{display:flex;flex-direction:column;gap:9px}
+.tr55-type{font-size:24px;font-weight:700;letter-spacing:-.5px}
+.tr55-region{font-size:11px;color:var(--text2);font-family:var(--mono)}
+.seg-bar{display:flex;gap:4px}
+.seg{height:6px;border-radius:3px;flex:1;background:var(--surface3)}
+.seg.on{background:var(--green)}
+.tr55-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.metric{text-align:center;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px}
+.metric-val{font-size:20px;font-weight:700;color:var(--green)}
+.metric-lbl{font-size:9px;color:var(--text3);font-family:var(--mono);letter-spacing:.5px;margin-top:2px}
+.tr55-tip{font-size:11px;color:var(--text2);border-left:2px solid var(--green);padding-left:9px;line-height:1.6}
+.ss-box{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 12px;margin-top:4px}
+.ss-label{font-size:9px;font-family:var(--mono);color:var(--text3);letter-spacing:.5px;display:block;margin-bottom:3px}
+.ss-val{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--green)}
+
+/* Summary card */
+.sum-card{background:var(--surface);border:1px solid var(--green);border-radius:var(--r);padding:18px 20px}
+.sum-card h3{font-size:13px;font-weight:700;color:var(--green);margin-bottom:14px;display:flex;align-items:center;gap:7px}
+.sum-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.si .sl{font-family:var(--mono);font-size:9px;letter-spacing:1.5px;color:var(--text3);margin-bottom:3px;text-transform:uppercase}
+.si .sv{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--green);word-break:break-all}
+.copy-row{display:flex;gap:7px;margin-top:14px;flex-wrap:wrap}
+.copy-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border:1px solid var(--green);color:var(--green);background:transparent;border-radius:var(--r-sm);font-family:var(--mono);font-size:10px;letter-spacing:.5px;cursor:pointer;transition:all .2s}
+.copy-btn:hover{background:var(--green-bg)}
+
+/* Log */
+.log-box{font-family:var(--mono);font-size:10px;color:var(--text3);line-height:1.8;max-height:80px;overflow-y:auto;background:var(--surface2);border:1px solid var(--border);padding:7px 10px;border-radius:var(--r-sm);margin-bottom:12px;display:none}
+.log-box.show{display:block}
+.lo{color:var(--green)}.li{color:var(--blue)}.lw{color:var(--amber)}.le{color:var(--red)}
+
+/* Empty state */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:14px;color:var(--text3);padding:40px;text-align:center}
+.empty-state svg{opacity:.2}
+.empty-state h2{font-size:18px;font-weight:600;color:var(--text2)}
+.empty-state p{font-size:13px;max-width:320px;line-height:1.6}
+
+/* Leaflet dark mode overrides */
+.leaflet-container{background:#1a1d27}
+.leaflet-control-zoom a{background:var(--surface);border-color:var(--border);color:var(--text)}
+.leaflet-control-zoom a:hover{background:var(--surface2)}
+.leaflet-draw-toolbar a{background-color:var(--surface);border-color:var(--border)}
+
+@media(max-width:800px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .r-grid{grid-template-columns:1fr}
+  .sum-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ── TOPBAR ──────────────────────────────────── -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-mark">
+      <svg viewBox="0 0 16 16" fill="none" stroke="black" stroke-width="1.8">
+        <circle cx="8" cy="8" r="6"/>
+        <path d="M3 10Q5 7 8 8.5Q11 10 13 7" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="logo-name">HydroAgent</div>
+    <span class="logo-ver">v6</span>
+  </div>
+  <div class="topbar-pills">
+    <span class="tp tp-g">NOAA Atlas 14</span>
+    <span class="tp tp-b">USDA SSURGO</span>
+    <span class="tp tp-a">TR-55</span>
+  </div>
+  <div class="topbar-actions">
+    <div class="icon-btn" title="Settings" onclick="alert('Settings coming soon')">⚙</div>
+    <div class="icon-btn" title="Help" onclick="alert('Upload a .zip shapefile or draw a polygon on the map, then click Run Analysis.')">?</div>
+  </div>
+</div>
+
+<div class="app">
+
+<!-- ── SIDEBAR ─────────────────────────────────── -->
+<aside class="sidebar">
+<div class="sidebar-scroll">
+
+  <!-- 01 Input -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">1</span> Watershed Input</div>
+    <div class="drop" id="drop">
+      <input type="file" id="fileIn" accept=".zip,.geojson,.json">
+      <div class="drop-icon">🗂</div>
+      <div class="drop-title" id="dropTxt">Upload watershed</div>
+      <div class="drop-sub">.zip (SHP+PRJ), .geojson, .json</div>
+      <div class="drop-tags"><span class="dtag">.ZIP</span><span class="dtag">.GEOJSON</span><span class="dtag">.JSON</span></div>
+    </div>
+    <button class="draw-btn" id="drawBtn" onclick="toggleDraw()">
+      ✏️ <span id="drawBtnTxt">Draw polygon on map</span>
+    </button>
+    <div class="terminal" id="term">
+      <div class="t-row"><span class="t-k">lat </span><span class="t-v" id="tLat">—</span></div>
+      <div class="t-row"><span class="t-k">lon </span><span class="t-v" id="tLon">—</span></div>
+      <div class="t-row"><span class="t-k">area</span><span class="t-v" id="tArea">—</span></div>
+      <div class="t-row"><span class="t-k">src </span><span class="t-v" id="tSrc" style="font-size:9px;max-width:180px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap">—</span></div>
+      <span class="t-ok" id="tBadge">READY</span>
+    </div>
+  </div>
+
+  <!-- 02 Manual -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">2</span> Or Enter Coordinates</div>
+    <div class="twin">
+      <div class="field"><label>LAT (°N)</label><input type="number" id="mLat" placeholder="40.6353" step="0.0001"></div>
+      <div class="field"><label>LON (°W-)</label><input type="number" id="mLon" placeholder="-82.9731" step="0.0001"></div>
+    </div>
+  </div>
+
+  <!-- 03 Sources -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">3</span> Data Sources</div>
+    <div class="tog on" data-src="noaa"><div class="tog-dot"></div><div><div class="tog-lbl">NOAA Atlas 14</div><div class="tog-sub">IDF table · PFDS API</div></div></div>
+    <div class="tog on" data-src="hsg"><div class="tog-dot"></div><div><div class="tog-lbl">Web Soil Survey</div><div class="tog-sub">HSG · USDA SSURGO</div></div></div>
+    <div class="tog on" data-src="tr55"><div class="tog-dot"></div><div><div class="tog-lbl">TR-55 Rainfall Type</div><div class="tog-sub">Type I / IA / II / III</div></div></div>
+  </div>
+
+  <!-- 04 Units -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">4</span> Units</div>
+    <div class="unit-pair">
+      <div class="ubt sel" data-u="english">English<br><small style="font-weight:400;font-size:10px">in/hr · ft</small></div>
+      <div class="ubt" data-u="metric">Metric<br><small style="font-weight:400;font-size:10px">mm/hr · m</small></div>
+    </div>
+  </div>
+
+  <!-- 05 Return periods to highlight -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">5</span> Highlight Return Periods</div>
+    <div class="rp-grid" id="rpGrid"></div>
+  </div>
+
+</div><!-- /sidebar-scroll -->
+
+<!-- Run + sidebar footer -->
+<div style="padding:12px 14px;border-top:1px solid var(--border)">
+  <button class="run-btn" id="runBtn" disabled>
+    <div class="spin"></div><span id="runTxt">⚡ Run Analysis</span>
+  </button>
+</div>
+<div class="sidebar-footer">
+  <button class="sf-btn" onclick="clearAll()">🗑 Clear</button>
+  <button class="sf-btn" onclick="exportJSON()">📤 Export JSON</button>
+</div>
+</aside>
+
+<!-- ── MAIN ────────────────────────────────────── -->
+<main class="main">
+
+  <!-- Tab bar -->
+  <div class="tabbar">
+    <div class="tab active" data-tab="map" onclick="switchTab('map')">🗺 Map <span class="tab-badge" id="mapBadge">Ready</span></div>
+    <div class="tab" data-tab="results" onclick="switchTab('results')">📊 Results <span class="tab-badge" id="resBadge">—</span></div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <div class="sb-dot" id="sbDot"></div>
+    <span class="sb-text" id="sbTxt">Upload a shapefile or draw a polygon to get started</span>
+    <span class="sb-src" id="sbSrc"></span>
+  </div>
+
+  <!-- MAP PANE -->
+  <div class="pane active" id="pane-map" style="position:relative">
+    <div id="mapContainer"><div id="map"></div></div>
+    <div class="map-overlay">
+      <div class="map-chip" id="mapCoords" style="display:none"></div>
+      <div class="map-chip" id="mapCRS" style="display:none"></div>
+      <div class="map-chip" id="mapArea" style="display:none"></div>
+    </div>
+    <div class="map-toolbar">
+      <button class="map-tool-btn" onclick="resetMapView()">⌖ Fit to polygon</button>
+      <button class="map-tool-btn" id="basemapBtn" onclick="toggleBasemap()">🛰 Satellite</button>
+      <button class="map-tool-btn active" id="drawMapBtn" onclick="toggleDraw()" style="display:none">✏️ Drawing mode</button>
+    </div>
+  </div>
+
+  <!-- RESULTS PANE -->
+  <div class="pane" id="pane-results">
+    <div class="results-scroll" id="resultsScroll">
+      <div class="empty-state" id="emptyState">
+        <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="30" stroke="#4b8ef5" stroke-width="1.5" stroke-dasharray="6 4"/>
+          <circle cx="32" cy="32" r="18" stroke="#4b8ef5" stroke-width="1" opacity=".5"/>
+          <path d="M12 40Q20 28 32 34Q44 40 52 26" stroke="#00d084" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </svg>
+        <h2>No results yet</h2>
+        <p>Upload a watershed file or draw a polygon on the map, then click Run Analysis.</p>
+      </div>
+      <div id="resultsArea" style="display:none">
+        <div class="log-box" id="logBox"></div>
+        <div class="r-grid">
+          <!-- NOAA full width -->
+          <div class="card r-full">
+            <div class="card-head">
+              <div class="card-ico" style="background:rgba(75,142,245,.15)">🌧️</div>
+              <div><div class="card-title">NOAA Atlas 14 — Precipitation Frequency</div><div class="card-src">hdsc.nws.noaa.gov/pfds · Partial Duration Series</div></div>
+              <span class="badge bk-w" id="noaaBadge">—</span>
+            </div>
+            <div class="card-body">
+              <div class="card-empty" id="noaaEmpty">Run analysis to load IDF data</div>
+              <div id="noaaRes" style="display:none">
+                <div class="idf-toolbar">
+                  <div class="idf-toggle">
+                    <button class="idf-tb active" id="btnI" onclick="switchTable('intensity')">Intensity (in/hr)</button>
+                    <button class="idf-tb" id="btnD" onclick="switchTable('depth')">Depth (in)</button>
+                  </div>
+                  <span class="idf-label" id="idfLabel">in/hr</span>
+                </div>
+                <div class="tbl-wrap"><table class="idf" id="idfTbl"></table></div>
+                <div class="noaa-note" id="noaaNote"></div>
+                <a class="noaa-link" id="noaaLink" href="#" target="_blank">↗ Open exact NOAA PFDS page for this location</a>
+              </div>
+            </div>
+          </div>
+          <!-- HSG -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-ico" style="background:rgba(74,222,128,.1)">🌱</div>
+              <div><div class="card-title">Hydrologic Soil Group</div><div class="card-src">USDA NRCS · Web Soil Survey · SSURGO</div></div>
+              <span class="badge bk-w" id="hsgBadge">—</span>
+            </div>
+            <div class="card-body">
+              <div class="card-empty" id="hsgEmpty">Run analysis to load soil data</div>
+              <div id="hsgRes" class="hsg-wrap" style="display:none"></div>
+            </div>
+          </div>
+          <!-- TR-55 -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-ico" style="background:rgba(245,166,35,.1)">📐</div>
+              <div><div class="card-title">TR-55 Rainfall Type</div><div class="card-src">USDA TR-55 (1986) · Figure B-1</div></div>
+              <span class="badge bk-w" id="tr55Badge">—</span>
+            </div>
+            <div class="card-body">
+              <div class="card-empty" id="tr55Empty">Run analysis to determine rainfall type</div>
+              <div id="tr55Res" class="tr55-wrap" style="display:none"></div>
+            </div>
+          </div>
+          <!-- Summary -->
+          <div class="sum-card r-full" id="sumCard" style="display:none">
+            <h3>⚡ Storm & Sanitary Analysis — Input Summary</h3>
+            <div class="sum-grid" id="sumGrid"></div>
+            <div class="copy-row">
+              <button class="copy-btn" onclick="copySummary()">📋 Copy summary</button>
+              <button class="copy-btn" onclick="copyCSV()">📊 Copy as CSV</button>
+              <button class="copy-btn" onclick="exportJSON()">📤 Export JSON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shpjs/3.6.3/shp.min.js"></script>
+<script>
+// ── STATE ────────────────────────────────────────────
+const S={lat:null,lon:null,area:null,src:null,ring:null,crs:null,
+         srcs:{noaa:true,hsg:true,tr55:true},units:'english',
+         highlightRPs:[10,100],res:{},drawing:false};
+const $=id=>document.getElementById(id);
+
+// ── MAP INIT ─────────────────────────────────────────
+const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'});
+const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});
+const leafMap=L.map('map',{zoomControl:true,attributionControl:false,center:[39.5,−98.3],zoom:4});
+street.addTo(leafMap);
+let polyLayer=null, drawControl=null, drawnItems=null, usingSat=false;
+
+// Draw controls
+drawnItems=new L.FeatureGroup(); leafMap.addLayer(drawnItems);
+drawControl=new L.Control.Draw({
+  draw:{polygon:{shapeOptions:{color:'#a78bfa',fillOpacity:.15}},polyline:false,rectangle:false,circle:false,marker:false,circlemarker:false},
+  edit:{featureGroup:drawnItems}
+});
+
+leafMap.on(L.Draw.Event.CREATED,e=>{
+  drawnItems.clearLayers();
+  drawnItems.addLayer(e.layer);
+  const lls=e.layer.getLatLngs()[0];
+  const ring=lls.map(ll=>[ll.lng,ll.lat]);
+  ring.push(ring[0]); // close
+  extractFromRing(ring,'Drawn polygon');
+  toggleDraw(true); // exit draw mode
+});
+
+// Map click → show coords
+leafMap.on('click',e=>{
+  if(S.drawing) return;
+  $('mapCoords').textContent=`${e.latlng.lat.toFixed(5)}°N  ${Math.abs(e.latlng.lng).toFixed(5)}°W`;
+  $('mapCoords').style.display='block';
+});
+
+function toggleDraw(forceOff=false){
+  if(forceOff || S.drawing){
+    S.drawing=false;
+    if(drawControl._map) leafMap.removeControl(drawControl);
+    $('drawBtn').classList.remove('active');
+    $('drawBtnTxt').textContent='Draw polygon on map';
+    $('drawMapBtn').style.display='none';
+    $('drawMapBtn').classList.remove('active');
+    switchTab('results');
+  } else {
+    S.drawing=true;
+    leafMap.addControl(drawControl);
+    $('drawBtn').classList.add('active');
+    $('drawBtnTxt').textContent='Cancel drawing';
+    $('drawMapBtn').style.display='flex';
+    $('drawMapBtn').classList.add('active');
+    switchTab('map');
+    setSB('info','Click on map to start drawing your watershed polygon');
+  }
+}
+
+function resetMapView(){
+  if(polyLayer) leafMap.fitBounds(polyLayer.getBounds(),{padding:[20,20]});
+}
+
+function toggleBasemap(){
+  if(usingSat){leafMap.removeLayer(satellite);street.addTo(leafMap);$('basemapBtn').textContent='🛰 Satellite';usingSat=false;}
+  else{leafMap.removeLayer(street);satellite.addTo(leafMap);$('basemapBtn').textContent='🗺 Street';usingSat=true;}
+}
+
+function showMapPolygon(ring,lat,lon,area,crs){
+  if(polyLayer){leafMap.removeLayer(polyLayer);}
+  const ll=ring.map(p=>[p[1],p[0]]);
+  polyLayer=L.polygon(ll,{color:'#00d084',weight:2,fillColor:'#00d084',fillOpacity:.12}).addTo(leafMap);
+  leafMap.fitBounds(polyLayer.getBounds(),{padding:[20,20]});
+  $('mapCoords').textContent=`${lat.toFixed(5)}°N  ${Math.abs(lon).toFixed(5)}°W`;
+  $('mapCoords').style.display='block';
+  $('mapArea').textContent=area?`~${area.toFixed(2)} km²`:'Area N/A';
+  $('mapArea').style.display='block';
+  if(crs){$('mapCRS').textContent=crs;$('mapCRS').style.display='block';}
+  setTimeout(()=>leafMap.invalidateSize(),150);
+}
+
+function showMapPoint(lat,lon){
+  if(polyLayer){leafMap.removeLayer(polyLayer);}
+  polyLayer=L.circleMarker([lat,lon],{radius:9,color:'#00d084',weight:2,fillColor:'#00d084',fillOpacity:.2}).addTo(leafMap);
+  leafMap.setView([lat,lon],13);
+  $('mapCoords').textContent=`${lat.toFixed(5)}°N  ${Math.abs(lon).toFixed(5)}°W`;
+  $('mapCoords').style.display='block';
+  setTimeout(()=>leafMap.invalidateSize(),150);
+}
+
+// ── RETURN PERIOD SELECTOR ───────────────────────────
+const ALL_RPS=[1,2,5,10,25,50,100,200,500,1000];
+const rpGrid=$('rpGrid');
+ALL_RPS.forEach(rp=>{
+  const b=document.createElement('div');
+  b.className='rp-btn'+(S.highlightRPs.includes(rp)?' sel':'');
+  b.textContent=rp+'yr'; b.dataset.rp=rp;
+  b.onclick=()=>{
+    b.classList.toggle('sel');
+    S.highlightRPs=Array.from(rpGrid.querySelectorAll('.rp-btn.sel')).map(e=>+e.dataset.rp);
+    if(S.res.noaa) rebuildIdfTable(window._curMode||'intensity');
+  };
+  rpGrid.appendChild(b);
+});
+
+// ── SIDEBAR INTERACTIONS ─────────────────────────────
+document.querySelectorAll('.tog').forEach(el=>{
+  el.addEventListener('click',()=>{el.classList.toggle('on');S.srcs[el.dataset.src]=el.classList.contains('on');});
+});
+document.querySelectorAll('.ubt').forEach(el=>{
+  el.addEventListener('click',()=>{document.querySelectorAll('.ubt').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');S.units=el.dataset.u;});
+});
+$('mLat').addEventListener('input',tryManual);
+$('mLon').addEventListener('input',tryManual);
+
+function tryManual(){
+  const lat=parseFloat($('mLat').value),lon=parseFloat($('mLon').value);
+  if(!isNaN(lat)&&!isNaN(lon)){
+    S.lat=lat;S.lon=lon;S.area=null;S.src='Manual input';S.ring=null;S.crs='WGS84 (manual)';
+    showTerm();showMapPoint(lat,lon);$('runBtn').disabled=false;
+  }
+}
+
+function showTerm(){
+  $('term').classList.add('show');
+  $('tLat').textContent=S.lat.toFixed(5)+'°N';
+  $('tLon').textContent=Math.abs(S.lon).toFixed(5)+(S.lon<0?'°W':'°E');
+  $('tArea').textContent=S.area?S.area.toFixed(3)+' km²':'N/A';
+  $('tSrc').textContent=S.src||'—';
+}
+
+// ── FILE UPLOAD ──────────────────────────────────────
+const drop=$('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');uploadFile(e.dataTransfer.files[0]);});
+$('fileIn').addEventListener('change',e=>uploadFile(e.target.files[0]));
+
+async function uploadFile(file){
+  if(!file)return;
+  $('dropTxt').textContent='Parsing…';
+  setSB('info','Parsing '+file.name+'…');
+  const fd=new FormData(); fd.append('file',file);
+  try{
+    const r=await fetch('/api/parse-file',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail||'Parse error');
+    S.lat=d.lat;S.lon=d.lon;S.area=d.area_km2;S.src=d.source;S.crs=d.crs_note;
+    S.ring=d.ring_wgs84||null;
+    $('dropTxt').textContent='✓ '+file.name;
+    extractFromRing(S.ring,d.source,d.area_km2,d.crs_note,d.lat,d.lon);
+    $('runBtn').disabled=false;
+    setSB('ok',`File parsed — ${file.name}`,'CRS: '+d.crs_note);
+  }catch(e){
+    $('dropTxt').textContent='⚠ '+e.message.substring(0,40);
+    setSB('err',e.message);
+    log(e.message,'err');
+  }
+}
+
+function extractFromRing(ring,src,area,crs,lat,lon){
+  if(!ring||!ring.length) return;
+  const lons=ring.map(p=>p[0]),lats=ring.map(p=>p[1]);
+  lat=lat||((Math.min(...lats)+Math.max(...lats))/2);
+  lon=lon||((Math.min(...lons)+Math.max(...lons))/2);
+  if(!area){
+    let a=0;
+    for(let i=0;i<ring.length-1;i++) a+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+    area=Math.abs(a)/2*111**2*Math.cos(lat*Math.PI/180);
+  }
+  S.lat=lat;S.lon=lon;S.area=area;S.src=src;S.ring=ring;S.crs=crs||'WGS84';
+  showTerm();showMapPolygon(ring,lat,lon,area,crs);
+  $('mapBadge').textContent='✓ Georef.';
+  $('runBtn').disabled=false;
+  $('mapBadge').style.color='var(--green)';
+}
+
+// ── TABS ─────────────────────────────────────────────
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+name));
+  if(name==='map') setTimeout(()=>leafMap.invalidateSize(),50);
+}
+
+// ── STATUS BAR ───────────────────────────────────────
+function setSB(type,txt,src=''){
+  const dot=$('sbDot');
+  dot.className='sb-dot'+({ok:' ok',err:' err',loading:' loading',info:''}[type]||'');
+  $('sbTxt').textContent=txt;$('sbSrc').textContent=src;
+}
+
+// ── LOG ──────────────────────────────────────────────
+const lb=$('logBox');
+function log(msg,type='info'){
+  const ts=new Date().toTimeString().slice(0,8);
+  lb.insertAdjacentHTML('beforeend',`<span class="l${type[0]}">[${ts}] ${msg}</span>\n`);
+  lb.scrollTop=lb.scrollHeight;lb.classList.add('show');
+}
+
+// ── CLEAR / EXPORT ───────────────────────────────────
+function clearAll(){
+  S.lat=S.lon=S.area=S.src=S.ring=S.crs=null;S.res={};
+  if(polyLayer){leafMap.removeLayer(polyLayer);}
+  drawnItems.clearLayers();
+  $('term').classList.remove('show');
+  $('runBtn').disabled=true;
+  $('emptyState').style.display='flex';$('resultsArea').style.display='none';
+  $('dropTxt').textContent='Upload watershed';
+  ['noaa','hsg','tr55'].forEach(k=>{$(k+'Empty').style.display='block';$(k+'Res').style.display='none';$(k+'Badge').textContent='—';$(k+'Badge').className='badge bk-w';});
+  $('sumCard').style.display='none';
+  lb.innerHTML='';lb.classList.remove('show');
+  setSB('','Upload a shapefile or draw a polygon to get started');
+  ['mapCoords','mapCRS','mapArea'].forEach(id=>{$(id).style.display='none';});
+  $('resBadge').textContent='—';$('resBadge').style.color='';
+  $('mapBadge').textContent='Ready';$('mapBadge').style.color='';
+}
+
+function exportJSON(){
+  if(!S.res.noaa&&!S.res.hsg&&!S.res.tr55){alert('Run analysis first.');return;}
+  const data={coordinates:{lat:S.lat,lon:S.lon,area_km2:S.area},noaa:S.res.noaa,hsg:S.res.hsg,tr55:S.res.tr55,generated:new Date().toISOString()};
+  const a=document.createElement('a');
+  a.href='data:application/json,'+encodeURIComponent(JSON.stringify(data,null,2));
+  a.download='hydroagent_results.json';a.click();
+}
+
+// ── RUN ──────────────────────────────────────────────
+$('runBtn').addEventListener('click',async()=>{
+  if(S.lat===null)return;
+  $('runBtn').disabled=true;$('runBtn').classList.add('going');$('runTxt').textContent='Running…';
+  lb.innerHTML='';
+  $('emptyState').style.display='none';$('resultsArea').style.display='block';
+  ['noaa','hsg','tr55'].forEach(k=>{$(k+'Empty').style.display='block';$(k+'Res').style.display='none';$(k+'Badge').textContent='…';$(k+'Badge').className='badge bk-w';});
+  $('sumCard').style.display='none';
+  switchTab('results');
+  setSB('loading',`Querying for ${S.lat.toFixed(4)}°N, ${Math.abs(S.lon).toFixed(4)}°W…`);
+  log(`Lat:${S.lat.toFixed(5)} Lon:${S.lon.toFixed(5)} Src:${S.src||'manual'}`,'info');
+  const tasks=[];
+  if(S.srcs.noaa)tasks.push(runNOAA());
+  if(S.srcs.hsg) tasks.push(runHSG());
+  if(S.srcs.tr55)tasks.push(runTR55());
+  await Promise.allSettled(tasks);
+  buildSummary();
+  setSB('ok',`Done — ${S.lat.toFixed(4)}°N, ${Math.abs(S.lon).toFixed(4)}°W`,'All sources queried');
+  $('resBadge').textContent='✓';$('resBadge').style.color='var(--green)';
+  $('runBtn').disabled=false;$('runBtn').classList.remove('going');$('runTxt').textContent='⚡ Run Analysis';
+});
+
+// ── NOAA ─────────────────────────────────────────────
+window._curMode='intensity';
+window._noaaI=null;window._noaaD=null;window._noaaRPS=null;window._noaaU={intensity:'in/hr',depth:'in'};
+
+async function runNOAA(){
+  log('→ NOAA Atlas 14…','info');
+  try{
+    const r=await fetch(`/api/noaa?lat=${S.lat}&lon=${S.lon}&units=${S.units}`);
+    const d=await r.json();
+    S.res.noaa=d;
+    (d.log||[]).forEach(m=>log(m,m.includes('✓')?'ok':'warn'));
+    window._noaaI=d.data; window._noaaD=d.depth_data;
+    window._noaaRPS=d.return_periods||ALL_RPS;
+    window._noaaDURS=d.durations;
+    const isMetric=S.units==='metric';
+    window._noaaU={intensity:isMetric?'mm/hr':'in/hr',depth:isMetric?'mm':'in'};
+    rebuildIdfTable('intensity');
+    $('noaaNote').textContent=`Intensity (${window._noaaU.intensity}) = depth ÷ duration. `+(d.estimated?'* Atlas 14 regional estimate — click link for exact values.':'Source: NOAA Atlas 14 exact values.');
+    $('noaaLink').href=d.noaa_url;
+    $('noaaEmpty').style.display='none';$('noaaRes').style.display='block';
+    $('noaaBadge').textContent=d.estimated?'⚠ Estimated':'✓ Atlas 14';
+    $('noaaBadge').className=d.estimated?'badge bk-a':'badge bk-g';
+  }catch(e){log('NOAA error: '+e.message,'err');}
+}
+
+function rebuildIdfTable(mode){
+  window._curMode=mode;
+  const data=mode==='intensity'?window._noaaI:window._noaaD;
+  const u=window._noaaU[mode];
+  const RPS=window._noaaRPS||ALL_RPS;
+  const DURS=window._noaaDURS||["5-min","10-min","15-min","30-min","1-hr","2-hr","3-hr","6-hr","12-hr","24-hr","48-hr","72-hr"];
+  if(!data)return;
+  const tbl=$('idfTbl');tbl.innerHTML='';
+  const hr=tbl.createTHead().insertRow();
+  const h0=document.createElement('th');h0.textContent='Duration';h0.className='dur';hr.appendChild(h0);
+  RPS.forEach(rp=>{const th=document.createElement('th');th.textContent=rp+'yr';if(S.highlightRPs.includes(rp))th.className='hi';hr.appendChild(th);});
+  const tb=tbl.createTBody();
+  DURS.forEach(dur=>{
+    const row=tb.insertRow(),td0=row.insertCell();td0.className='dur';td0.textContent=dur;
+    (data[dur]||[]).forEach((v,i)=>{const td=row.insertCell();td.textContent=v!=null?v+' '+u:'—';if(S.highlightRPs.includes(RPS[i]))td.className='hi';});
+  });
+  $('idfLabel').textContent=u;
+}
+
+function switchTable(mode){
+  rebuildIdfTable(mode);
+  $('btnI').classList.toggle('active',mode==='intensity');
+  $('btnD').classList.toggle('active',mode==='depth');
+  $('noaaNote').textContent=mode==='intensity'
+    ?`Intensity (${window._noaaU.intensity}) = depth ÷ duration. Use 24-hr × design RP in Storm & Sanitary.`
+    :`Depth values (${window._noaaU.depth}) from NOAA Atlas 14 Partial Duration Series.`;
+}
+
+// ── HSG ──────────────────────────────────────────────
+async function runHSG(){
+  log('→ USDA Web Soil Survey…','info');
+  try{
+    const r=await fetch(`/api/hsg?lat=${S.lat}&lon=${S.lon}`);
+    const d=await r.json();
+    S.res.hsg=d;
+    (d.log||[]).forEach(m=>log(m,m.includes('✓')?'ok':'warn'));
+    renderHSG(d);
+  }catch(e){log('HSG error: '+e.message,'err');}
+}
+
+function renderHSG(d){
+  const hsg=d.hsg||'B',main=hsg[0];
+  const wrap=$('hsgRes'); wrap.innerHTML='';
+  const est=d.estimated;
+
+  wrap.insertAdjacentHTML('beforeend',`
+    <div class="hsg-header">
+      <div class="hsg-ring h${main}">${hsg}</div>
+      <div class="hsg-info">
+        <div class="hsg-name">${d.compname||d.muname||'—'}${est?' <span style="font-size:10px;color:var(--amber)">(estimated)</span>':''}</div>
+        <div class="hsg-desc">${d.description||'—'}</div>
+        <div class="hsg-cn">Typical CN range: ${d.cn_range||'—'}</div>
+      </div>
+    </div>
+    <div class="hsg-details">
+      ${[['Map unit',d.muname],['Symbol',d.musym],['Drainage class',d.drainagecl],
+         ['Hydric rating',d.hydricrating],['Tax. order',d.taxorder],
+         ['Tax. suborder',d.taxsuborder],['Tax. great group',d.taxgrtgroup],
+         ['Tax. class',d.taxclname],['Slope (%)',d.slope_l!=null&&d.slope_h!=null?d.slope_l+'–'+d.slope_h:null],
+         ['LCC (non-irr.)',d.nirrcapcl?(d.nirrcapcl+(d.nirrcapscl||'')):null],
+         ['LCC (irr.)',d.irrcapcl?(d.irrcapcl+(d.irrcapscl||'')):null],
+      ].filter(([,v])=>v!=null&&v!=='').map(([l,v])=>`
+        <div class="prop-row"><span class="pl">${l}</span><span class="pv">${v}</span></div>`).join('')}
+    </div>`);
+
+  // Horizons mini-table
+  const horizons=(d.horizons||[]);
+  if(horizons.length){
+    const tbl=document.createElement('table');
+    tbl.className='comps-tbl'; tbl.style.marginTop='10px';
+    tbl.innerHTML=`<thead><tr><th>Horizon</th><th>Depth (in)</th><th>Texture</th><th>Ksat (in/hr)</th><th>AWC</th><th>pH</th></tr></thead>`;
+    const tb=document.createElement('tbody');
+    horizons.forEach(h=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${h.hzname||'—'}</td><td>${h.top}–${h.bot}</td><td>${h.texture||'—'}</td>
+        <td>${h.ksat!=null?h.ksat:'—'}</td><td>${h.awc!=null?h.awc:'—'}</td><td>${h.ph!=null?h.ph:'—'}</td>`;
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); wrap.appendChild(tbl);
+  }
+
+  // Components mini-table
+  const comps=(d.components||[]);
+  if(comps.length>1){
+    const tbl=document.createElement('table');
+    tbl.className='comps-tbl'; tbl.style.marginTop='8px';
+    tbl.innerHTML=`<thead><tr><th>Component</th><th>%</th><th>HSG</th><th>Drainage</th></tr></thead>`;
+    const tb=document.createElement('tbody');
+    comps.slice(0,6).forEach(c=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${c.compname||c.muname||'—'}</td><td>${c.pct||'—'}%</td>
+        <td style="text-align:center"><span class="badge" style="background:var(--surface3);color:var(--text)">${c.hsg||'—'}</span></td>
+        <td>${c.drainage||'—'}</td>`;
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); wrap.appendChild(tbl);
+  }
+
+  // Action buttons
+  if(d.lat&&d.lon){
+    wrap.insertAdjacentHTML('beforeend',`
+      <div class="hsg-actions">
+        <a href="/api/soil-report?lat=${d.lat}&lon=${d.lon}" target="_blank" class="hsg-btn hsg-btn-primary">
+          📄 Download Soil Report (PDF)
+        </a>
+        <a href="https://websoilsurvey.sc.egov.usda.gov" target="_blank" class="hsg-btn hsg-btn-sec">
+          🌐 Web Soil Survey ↗
+        </a>
+      </div>`);
+  }
+
+  $('hsgEmpty').style.display='none'; wrap.style.display='flex';
+  $('hsgBadge').textContent=est?'⚠ Estimated':'✓ SSURGO';
+  $('hsgBadge').className=est?'badge bk-a':'badge bk-g';
+}
+
+// ── TR-55 ─────────────────────────────────────────────
+async function runTR55(){
+  log('→ TR-55 rainfall type…','info');
+  try{
+    const r=await fetch(`/api/tr55?lat=${S.lat}&lon=${S.lon}`);
+    const d=await r.json();
+    S.res.tr55=d; renderTR55(d);
+    log(`TR-55: ${d.type} ✓`,'ok');
+  }catch(e){log('TR-55 error: '+e.message,'err');}
+}
+
+function renderTR55(d){
+  const wrap=$('tr55Res'); wrap.innerHTML=`
+    <div class="tr55-type">${d.type}</div>
+    <div class="tr55-region">${d.region}</div>
+    <div class="seg-bar">
+      <div class="seg${d.segment>=1?' on':''}"></div>
+      <div class="seg${d.segment>=2?' on':''}"></div>
+      <div class="seg${d.segment>=3?' on':''}"></div>
+      <div class="seg${d.segment>=4?' on':''}"></div>
+    </div>
+    <div class="tr55-metrics">
+      <div class="metric"><div class="metric-val">${d.peak_hr} hr</div><div class="metric-lbl">PEAK INTENSITY</div></div>
+      <div class="metric"><div class="metric-val">${d.factor}</div><div class="metric-lbl">24-HR FACTOR</div></div>
+    </div>
+    <div class="tr55-tip">${d.tip}</div>
+    <div class="ss-box">
+      <span class="ss-label">Storm & Sanitary — Storm distribution input:</span>
+      <span class="ss-val">Type ${d.ss_input}</span>
+    </div>`;
+  $('tr55Empty').style.display='none'; wrap.style.display='flex';
+  $('tr55Badge').textContent='✓ TR-55';$('tr55Badge').className='badge bk-g';
+}
+
+// ── SUMMARY ───────────────────────────────────────────
+function buildSummary(){
+  const n=S.res.noaa,h=S.res.hsg,t=S.res.tr55,u=S.units==='metric'?'mm':'in';
+  let d10='—',d100='—';
+  if(n?.depth_data?.['24-hr']){
+    const rps=n.return_periods,v=n.depth_data['24-hr'];
+    const i10=rps.indexOf(10),i100=rps.indexOf(100);
+    if(i10>=0)d10=`${v[i10]} ${u}`;if(i100>=0)d100=`${v[i100]} ${u}`;
+  }
+  let i10hr='—',i100hr='—';
+  if(n?.data?.['24-hr']){
+    const rps=n.return_periods,v=n.data['24-hr'];
+    const ui=S.units==='metric'?'mm/hr':'in/hr';
+    const i10=rps.indexOf(10),i100=rps.indexOf(100);
+    if(i10>=0)i10hr=`${v[i10]} ${ui}`;if(i100>=0)i100hr=`${v[i100]} ${ui}`;
+  }
+  const items=[
+    {l:'Coordinates',v:`${S.lat?.toFixed(5)}°N, ${S.lon?.toFixed(5)}°`},
+    {l:'Area (approx.)',v:S.area?S.area.toFixed(3)+' km²':'N/A'},
+    {l:'CRS / Reprojection',v:S.crs||'—'},
+    {l:'HSG type',v:h?h.hsg+(h.estimated?' (est.)':''):'—'},
+    {l:'Soil name',v:h?(h.compname||h.muname||'—').substring(0,25):'—'},
+    {l:'Drainage class',v:h?h.drainagecl||'—':'—'},
+    {l:'TR-55 type',v:t?t.type:'—'},
+    {l:'S&S distribution input',v:t?'Type '+t.ss_input:'—'},
+    {l:'10-yr / 24-hr depth',v:d10},
+    {l:'100-yr / 24-hr depth',v:d100},
+    {l:'10-yr / 24-hr intensity',v:i10hr},
+    {l:'100-yr / 24-hr intensity',v:i100hr},
+    {l:'NOAA quality',v:n?(n.estimated?'Regional estimate (Atlas 14 zones)':'Atlas 14 exact'):'—'},
+  ];
+  const g=$('sumGrid');g.innerHTML='';
+  items.forEach(({l,v})=>g.insertAdjacentHTML('beforeend',`<div class="si"><div class="sl">${l}</div><div class="sv">${v}</div></div>`));
+  $('sumCard').style.display='block';
+  window._items=items;
+}
+
+function copySummary(){
+  if(!window._items)return;
+  navigator.clipboard.writeText(window._items.map(i=>`${i.l}: ${i.v}`).join('\n')+'\n\nGenerated by HydroAgent v6 — '+new Date().toLocaleString()).then(()=>{
+    const b=document.querySelector('[onclick="copySummary()"]');b.textContent='✓ Copied!';setTimeout(()=>b.textContent='📋 Copy summary',2200);
+  });
+}
+function copyCSV(){
+  if(!window._items)return;
+  navigator.clipboard.writeText('Parameter,Value\n'+window._items.map(i=>`"${i.l}","${i.v}"`).join('\n')).then(()=>{
+    const b=document.querySelector('[onclick="copyCSV()"]');b.textContent='✓ Copied!';setTimeout(()=>b.textContent='📊 Copy as CSV',2200);
+  });
+}
+</script>
+</body>
+</html>
